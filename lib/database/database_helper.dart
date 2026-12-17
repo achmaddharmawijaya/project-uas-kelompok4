@@ -1,53 +1,91 @@
-import 'dart:io';
+// ============================================================================
+// FILE: lib/database/database_helper.dart
+// TANGGUNG JAWAB: membuka, menyiapkan (schema), dan menutup koneksi SQLite.
+// POLA: Singleton -> hanya ada SATU instance DatabaseHelper di seluruh aplikasi,
+// sehingga koneksi database tidak dibuka berulang-ulang.
+// ============================================================================
 
-import 'package:flutter/foundation.dart';
-import 'package:path/path.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'dart:io'; // Dibutuhkan untuk Platform.isWindows/isLinux/... (deteksi OS).
+
+import 'package:flutter/foundation.dart'; // Menyediakan kIsWeb (apakah aplikasi jalan di web?).
+import 'package:path/path.dart'; // Menyediakan join() untuk menyusun path file.
+import 'package:path_provider/path_provider.dart'; // Mencari folder penyimpanan aplikasi di perangkat.
+// Di Android/iOS kita pakai implementasi SQLite milik plugin sqflite.
+// `show` membatasi import hanya ke nama yang dibutuhkan agar tidak bentrok.
+import 'package:sqflite/sqflite.dart' show databaseFactorySqflitePlugin;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'; // SQLite versi FFI untuk desktop (Windows/Linux/macOS) dan test.
 
 class DatabaseHelper {
+  // Constructor privat (diawali "_"):
+  // hanya bisa dipanggil dari dalam class ini, mencegah `DatabaseHelper()`
+  // dibuat dari luar. Ini bagian penting dari pola singleton.
   DatabaseHelper._internal();
 
+  // Instance tunggal yang dipakai seluruh lapisan aplikasi.
+  // `static` = milik class, bukan milik objek; `final` = tidak bisa diganti.
   static final DatabaseHelper instance = DatabaseHelper._internal();
 
+  // Tempat menyimpan (cache) koneksi database yang sudah dibuka.
+  // Tanda `?` berarti boleh bernilai null (belum dibuka).
   static Database? _database;
 
+  // Getter untuk mendapatkan objek Database siap pakai.
+  // `Future` + `async` dipakai karena membuka database butuh waktu (I/O).
   Future<Database> get database async {
+    // Kalau koneksi sudah ada, langsung kembalikan yang tersimpan.
     if (_database != null) {
-      return _database!;
+      return _database!; // Tanda `!` = "saya yakin nilainya tidak null".
     }
 
+    // Kalau belum ada: buka dulu, lalu simpan hasilnya ke field _database.
     _database = await _initDatabase();
     return _database!;
-  } 
+  }
 
+  // Fungsi privat yang benar-benar membuka file database
+  // dan menyiapkan struktur tabel di dalamnya.
   Future<Database> _initDatabase() async {
-    // Inisialisasi SQLite FFI khusus Windows Desktop.
-    if (!kIsWeb && Platform.isWindows) {
+    // Pilih "mesin" SQLite sesuai platform:
+    // - Desktop (Windows/Linux/macOS): pakai FFI (SQLite native).
+    // - Android/iOS: pakai plugin sqflite bawaan.
+    if (!kIsWeb &&
+        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
+    } else if (!kIsWeb) {
+      databaseFactory = databaseFactorySqflitePlugin;
     }
 
-    // Mengambil direktori penyimpanan aplikasi.
-    final Directory = await getApplicationCacheDirectory();
+    // Mengambil direktori penyimpanan aplikasi yang PERSISTEN.
+    // Catatan: sengaja bukan direktori cache, karena cache boleh dihapus
+    // sistem kapan saja dan data tugas harus tetap tersimpan.
+    final direktoriAplikasi = await getApplicationSupportDirectory();
 
-    // Membuat lokasi file database.
-    final databasePath = join(
-      Directory.path,
-      'pengelola_tugas.db',
-    );
+    // Membuat lokasi file database:
+    // join() menggabungkan folder + nama file dengan separator yang benar
+    // sesuai sistem operasi (mis. `\` di Windows, `/` di Linux/Android).
+    final databasePath = join(direktoriAplikasi.path, 'pengelola_tugas.db');
 
+    // openDatabase: membuka file database jika sudah ada,
+    // atau membuat file baru jika belum ada.
     return await openDatabase(
       databasePath,
-      version: 1,
-
-      // Mengaktifkan foreign key.
+      version:
+          1, // Versi schema. Naikkan angka ini + tambahkan onUpgrade jika struktur tabel berubah.
+      // onConfigure dijalankan SEBELUM onCreate/onUpgrade.
       onConfigure: (db) async {
+        // Foreign key di SQLite secara default NONAKTIF,
+        // jadi harus dinyalakan manual setiap koneksi dibuka.
+        // Dengan ini relasi tugas -> mata_kuliah benar-benar dijaga oleh database.
         await db.execute('PRAGMA foreign_keys = ON');
       },
 
-      // Membuat tabel ketika database pertama kali dibuat.
+      // onCreate hanya dijalankan SEKALI: saat file database pertama kali dibuat.
       onCreate: (db, version) async {
+        // Tabel 1: mata kuliah.
+        // - INTEGER PRIMARY KEY AUTOINCREMENT: id otomatis bertambah.
+        // - UNIQUE: kode tidak boleh kembar.
+        // - NOT NULL: wajib diisi.
         await db.execute('''
           CREATE TABLE mata_kuliah (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,6 +96,12 @@ class DatabaseHelper {
           )
         ''');
 
+        // Tabel 2: tugas, berelasi ke mata_kuliah.
+        // - CHECK: status hanya boleh salah satu dari tiga nilai.
+        // - FOREIGN KEY: mata_kuliah_id harus merujuk id yang ada di mata_kuliah.
+        // - ON DELETE RESTRICT: mata kuliah TIDAK bisa dihapus selama masih
+        //   punya tugas (mencegah data tugas "yatim"/tanpa induk).
+        // - ON UPDATE CASCADE: jika id mata kuliah berubah, ikut menyesuaikan.
         await db.execute('''
           CREATE TABLE tugas (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,12 +127,18 @@ class DatabaseHelper {
           )
         ''');
 
-        // Index untuk mempercepat pencarian tugas.
+        // Index = "daftar isi" tambahan pada tabel.
+        // Gunanya mempercepat query yang sering memakai kolom tersebut
+        // (mirip index di buku: cari data tanpa membaca semua baris).
+
+        // Index untuk query "tugas berdasarkan mata kuliah".
         await db.execute('''
           CREATE INDEX idx_tugas_mata_kuliah
           ON tugas(mata_kuliah_id)
         ''');
 
+        // Index gabungan untuk query filter tenggat dan status
+        // (mis. mencari tugas yang terlambat).
         await db.execute('''
           CREATE INDEX idx_tugas_tenggat_status
           ON tugas(tenggat, status)
@@ -98,10 +148,11 @@ class DatabaseHelper {
   }
 
   // Menutup koneksi database.
+  // Biasanya dipanggil saat test selesai atau aplikasi benar-benar berhenti.
   Future<void> close() async {
     if (_database != null) {
-      await _database!.close();
-      _database = null;
+      await _database!.close(); // Tutup koneksi ke file database.
+      _database = null; // Kosongkan cache agar bisa dibuka ulang nanti.
     }
   }
 }

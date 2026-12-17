@@ -1,30 +1,43 @@
+# ============================================================================
+# FILE: pubspec.yaml
+# Berisi metadata project, versi SDK Dart/Flutter,
+# serta daftar dependency (paket pihak ketiga) yang dipakai aplikasi.
+# ============================================================================
+
 name: projek_uas
 description: Aplikasi Pengelola Tugas Kuliah
-publish_to: 'none'
+publish_to: 'none' # Jangan dipublikasikan ke pub.dev.
 
-version: 1.0.0+1
+version: 1.0.0+1 # Format: <versi nama>+<build number>.
 
 environment:
+  # Rentang versi Dart SDK yang didukung (^3.9.0 = >=3.9.0 <4.0.0).
   sdk: ^3.9.0
 
-depencies:
+# Dependency yang dibutuhkan aplikasi saat berjalan (runtime).
+dependencies:
   flutter:
-    sdk: flutter
+    sdk: flutter # Framework Flutter bawaan SDK.
 
-  sqflite: ^2.4.2
-  sqflite_common_ffi: ^2.3.6
+  # path: menggabungkan/mengolah path file secara benar per sistem operasi.
   path: ^1.9.1
+  # path_provider: menemukan folder penyimpanan aplikasi di perangkat.
+  path_provider: ^2.1.6
+  # provider: state management (menghubungkan ViewModel ChangeNotifier ke UI).
+  provider: ^6.1.2
+  # sqflite: akses SQLite di Android/iOS.
+  sqflite: ^2.4.7
+  # sqflite_common_ffi: akses SQLite di desktop (Windows/Linux/macOS) dan test.
+  sqflite_common_ffi: ^2.4.8
 
+# Dependency yang hanya dipakai saat development/pengujian.
 dev_dependencies:
   flutter_test:
-    sdk: flutter
+    sdk: flutter # Framework test bawaan Flutter.
 
+  # flutter_lints: aturan (rule) analisis kode standar Flutter.
   flutter_lints: ^5.0.0
 
+# Konfigurasi khusus Flutter.
 flutter:
-  uses-material-design: true
-dependencies:
-  path: ^1.9.1
-  path_provider: ^2.1.6
-  sqflite: ^2.4.7
-  sqflite_common_ffi: ^2.4.8
+  uses-material-design: true # Mengaktifkan ikon font bawaan Material Design.
