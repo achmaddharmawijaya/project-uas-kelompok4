@@ -16,12 +16,8 @@ class AplikasiPengelolaTugas extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(
-          create: (_) => MataKuliahViewModel(),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => TugasViewModel(),
-        ),
+        ChangeNotifierProvider(create: (_) => MataKuliahViewModel()),
+        ChangeNotifierProvider(create: (_) => TugasViewModel()),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -29,9 +25,7 @@ class AplikasiPengelolaTugas extends StatelessWidget {
         theme: ThemeData(
           useMaterial3: true,
           scaffoldBackgroundColor: const Color(0xFFF7F8FA),
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF42658A),
-          ),
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF42658A)),
           appBarTheme: const AppBarTheme(
             backgroundColor: Colors.white,
             foregroundColor: Color(0xFF263445),
