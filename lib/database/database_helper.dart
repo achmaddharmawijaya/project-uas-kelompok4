@@ -45,14 +45,23 @@ class DatabaseHelper {
   // Fungsi privat yang benar-benar membuka file database
   // dan menyiapkan struktur tabel di dalamnya.
   Future<Database> _initDatabase() async {
+    // Aplikasi ini memakai SQLite yang tidak tersedia di web.
+    // Di web, sqflite & path_provider tidak punya implementasi, jadi
+    // beri pesan yang jelas alih-alih error plugin yang membingungkan.
+    if (kIsWeb) {
+      throw UnsupportedError(
+        'Aplikasi ini menggunakan SQLite dan tidak mendukung web. '
+        'Jalankan di Android atau desktop (Windows/Linux/macOS).',
+      );
+    }
+
     // Pilih "mesin" SQLite sesuai platform:
     // - Desktop (Windows/Linux/macOS): pakai FFI (SQLite native).
     // - Android/iOS: pakai plugin sqflite bawaan.
-    if (!kIsWeb &&
-        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
-    } else if (!kIsWeb) {
+    } else {
       databaseFactory = databaseFactorySqflitePlugin;
     }
 
